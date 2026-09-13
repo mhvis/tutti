@@ -5,7 +5,7 @@ from django.test import TestCase, override_settings
 from requests import HTTPError
 
 from sync.aad.graph import Graph, GraphGroup, GraphUser
-from sync.aad.operations import CreateUserOperation, add_extension_with_retry
+from sync.aad.operations import CreateUserOperation, RemoveGroupMemberOperation, add_extension_with_retry
 
 
 class GraphErrorTestCase(TestCase):
@@ -90,6 +90,20 @@ class GraphErrorTestCase(TestCase):
 
         graph.get_deleted_user_immutable_id.assert_not_called()
         graph.restore_deleted_user.assert_not_called()
+
+    def test_remove_group_member_reraises_other_bad_request(self):
+        response = Mock(status_code=400)
+        response.json.return_value = {
+            'error': {'code': 'Request_BadRequest', 'message': 'Invalid value'},
+        }
+        graph = Mock()
+        graph.remove_group_member.side_effect = HTTPError('400 Client Error', response=response)
+        group = GraphGroup('Description', 'Test Group', 'test-group', directory_id='group-id')
+        user = GraphUser('Test User', 'Test', 'test', 'en-US', 'User', 'test@example.com', 'immutable-id',
+                         directory_id='user-id')
+
+        with self.assertRaisesRegex(HTTPError, '400 Client Error'):
+            RemoveGroupMemberOperation(group, user).apply(graph)
 
 
 class AADTestCase(TestCase):

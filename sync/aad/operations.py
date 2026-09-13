@@ -189,7 +189,7 @@ class RemoveGroupMemberOperation(BaseGroupMemberOperation):
             graph.remove_group_member(self.group.directory_id, self.user.directory_id)
         except HTTPError as error:
             # Deleting an absent reference is likewise already complete.
-            if error.response is None or error.response.status_code != 404:
+            if not is_missing_member_error(error):
                 raise
 
 
@@ -202,3 +202,20 @@ def is_existing_member_error(error: HTTPError) -> bool:
     except (KeyError, ValueError):
         return False
     return graph_error.get('code') == 'Request_BadRequest' and 'added object references already exist' in graph_error.get('message', '').lower()
+
+
+def is_missing_member_error(error: HTTPError) -> bool:
+    """Whether Graph rejected a delete because the membership is absent."""
+    if error.response is None:
+        return False
+    if error.response.status_code == 404:
+        return True
+    if error.response.status_code != 400:
+        return False
+    try:
+        graph_error = error.response.json()['error']
+    except (KeyError, ValueError):
+        return False
+    code = graph_error.get('code')
+    message = graph_error.get('message', '').lower()
+    return code == 'Request_BadRequest' and 'removed object references do not exist' in message
