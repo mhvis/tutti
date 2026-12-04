@@ -1,7 +1,7 @@
 """Handles data input from Davilex."""
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime
+import datetime
 from decimal import Decimal
 from io import StringIO
 from typing import List
@@ -35,7 +35,7 @@ class DavilexJournalEntry:
     """Boekstuk."""
     entry_no: int  # Boekstukvolgnummer
     description: str  # Omschrijving
-    date: date  # Fac/Bet Datum
+    date: datetime.date  # Fac/Bet Datum
     amount: Decimal  # Bedrag
     paid: Decimal  # Betaling
     open: Decimal  # Openstaand
@@ -49,7 +49,7 @@ class DavilexJournalEntry:
         return cls(
             entry_no=int(fields[0]),
             description=fields[2].strip(),
-            date=datetime.strptime(fields[4], "%d-%m-%Y").date(),
+            date=datetime.datetime.strptime(fields[4], "%d-%m-%Y").date(),
             amount=parse_amount(fields[6]),
             paid=parse_amount(fields[7], optional=True),
             open=parse_amount(fields[8]),

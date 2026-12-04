@@ -6,6 +6,7 @@ from requests import HTTPError
 
 from sync.aad.graph import Graph, GraphGroup, GraphUser
 from sync.aad.operations import CreateUserOperation, RemoveGroupMemberOperation, add_extension_with_retry
+from sync.aad.tasks import aad_sync
 
 
 class GraphErrorTestCase(TestCase):
@@ -90,6 +91,27 @@ class GraphErrorTestCase(TestCase):
 
         graph.get_deleted_user_immutable_id.assert_not_called()
         graph.restore_deleted_user.assert_not_called()
+
+
+class AADSyncTaskTestCase(TestCase):
+    @patch('sync.aad.tasks.aad_sync_members')
+    @patch('sync.aad.tasks.aad_sync_objects')
+    @patch('sync.aad.tasks.Graph.from_settings')
+    def test_failing_operation_does_not_block_remaining_operations(self, from_settings, sync_objects, sync_members):
+        """A delete Graph refuses must not stop group memberships from syncing."""
+        failing = Mock()
+        failing.apply.side_effect = HTTPError('403 Client Error')
+        succeeding = Mock()
+        membership = Mock()
+        sync_objects.return_value = [failing, succeeding]
+        sync_members.return_value = [membership]
+
+        with self.assertRaises(ExceptionGroup) as context:
+            aad_sync()
+
+        succeeding.apply.assert_called_once()
+        membership.apply.assert_called_once()
+        self.assertEqual([HTTPError], [type(e) for e in context.exception.exceptions])
 
     def test_remove_group_member_reraises_other_bad_request(self):
         response = Mock(status_code=400)
